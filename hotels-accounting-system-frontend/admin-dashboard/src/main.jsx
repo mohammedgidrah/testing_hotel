@@ -5,6 +5,7 @@ import './index.css'; // Import global styles
 import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './Context/AuthContext';
 import './components/translate/i18n.jsx'; // Import i18n configuration for translations
+import './axios';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

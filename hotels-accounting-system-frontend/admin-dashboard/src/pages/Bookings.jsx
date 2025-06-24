@@ -2,10 +2,10 @@ import React, { useState, useEffect } from "react";
 import Header from "../components/Header";
 import { motion } from "framer-motion";
 import StatCard from "../components/StatCard";
-import axios from "axios";
 import { Users, User, School, Book } from "lucide-react";
 import BookingsTable from "../components/Bookings/BookingsTable";
 import { useTranslation } from "react-i18next";
+import axios from "../axios";
 
 function Bookings() {
   const { t } = useTranslation("bookings");
@@ -19,10 +19,6 @@ function Bookings() {
   const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
-    axios.defaults.headers.common[
-      "Authorization"
-    ] = `Bearer ${localStorage.getItem("token")}`;
-
     axios
       .get("http://127.0.0.1:8000/api/bookings")
       .then((response) => {
