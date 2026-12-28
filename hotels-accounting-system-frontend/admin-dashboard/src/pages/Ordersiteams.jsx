@@ -161,6 +161,7 @@ function OrderItems() {
       image: null,
     });
     setFormErrors({});
+    setFile(null);
     setEditMode(false);
     setSelectedItemId(null);
     setShowItemModal(true);
@@ -177,6 +178,7 @@ function OrderItems() {
       image: null,
     });
     setFormErrors({});
+    setFile(null);
     setEditMode(true);
     setSelectedItemId(item?.id || null);
     setShowItemModal(true);
@@ -283,6 +285,32 @@ useEffect(() => {
       });
     }
   };
+  const handleToggleStatus = async (item) => {
+    const status =
+      item.status === "isavailable" ? "notavailable" : "isavailable";
+
+    // Send the same fields as the edit form, so the existing update route accepts it
+    const data = new FormData();
+    data.append("name", item.name);
+    data.append("description", item.description || "");
+    data.append("category_id", item.category_id);
+    data.append("price", parseFloat(item.price).toFixed(2));
+    data.append("status", status);
+    data.append("_method", "PUT");
+
+    try {
+      await axios.post(`http://127.0.0.1:8000/api/items/${item.id}`, data, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      setItems((prev) =>
+        prev.map((i) => (i.id === item.id ? { ...i, status } : i))
+      );
+    } catch (err) {
+      console.error("Status error:", err.response || err);
+      alert(err.response?.data?.message || "Failed to update status");
+    }
+  };
+
   const handleConfirmDelete = (id) => {
     setShowDeleteModal(true);
     setItemToDelete(id);
@@ -431,8 +459,11 @@ useEffect(() => {
                       ${parseFloat(item.price).toFixed(2)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
-                      <span
-                        className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(item)}
+                        title={t("ChangeStatus", "Click to change status")}
+                        className={`cursor-pointer hover:opacity-75 px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
                           item.status === "isavailable"
                             ? "bg-green-700 bg-opacity-40 text-green-300"
                             : "bg-red-700 bg-opacity-40 text-red-300"
@@ -441,7 +472,7 @@ useEffect(() => {
                         {item.status === "isavailable"
                           ? t("Available") || "Available"
                           : t("Unavailable") || "Unavailable"}
-                      </span>
+                      </button>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-300 ">
                       <button

@@ -39,7 +39,7 @@ const SIDEBAR_ITEMS = [
     icon: Package,
     color: "#F59E0B",
     path: "/Services",
-    roles: ["admin"],
+    roles: ["admin","manager"],
   },
   {
     name: "bookings",

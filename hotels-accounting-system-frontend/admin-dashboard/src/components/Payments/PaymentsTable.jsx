@@ -3,8 +3,6 @@ import axios from "axios";
 import { useTranslation } from "react-i18next";
 import EditPayment from "./EditPaymentForm";
 import { Edit, Trash2 } from "lucide-react";
-import Modal from "react-bootstrap/Modal";
-import Button from "react-bootstrap/Button";
 
 const PaymentsTable = () => {
   const { t } = useTranslation("payments");
@@ -19,6 +17,8 @@ const PaymentsTable = () => {
   // States for delete confirmation modal
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [paymentToDelete, setPaymentToDelete] = useState(null);
+
+  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
   const paymentPerPage = 5;
 
@@ -32,7 +32,8 @@ const PaymentsTable = () => {
   const totalPages = Math.ceil(filteredPayments.length / paymentPerPage);
 
   const paginate = (pageNumber) => setCurrentPage(pageNumber);
-      useEffect(() => {
+
+  useEffect(() => {
     if (currentpayment.length === 0 && currentPage > 1) {
       setCurrentPage((prevPage) => prevPage - 1);
     }
@@ -49,17 +50,10 @@ const PaymentsTable = () => {
       console.error("Fetch error:", error);
     }
   }, []);
-  const handlePaymentUpdated = (updatedPayment) => {
-    setPayments((prevPayments) =>
-      prevPayments.map((payment) =>
-        payment.id === updatedPayment.id ? updatedPayment : payment
-      )
-    );
-  };
 
   useEffect(() => {
     fetchPayments();
-  }, []);
+  }, [fetchPayments]);
 
   useEffect(() => {
     const filtered = payments.filter((payment) => {
@@ -79,24 +73,29 @@ const PaymentsTable = () => {
     setShowEditModal(true);
   };
 
-  //   const handleCloseModal = () => {
-  //     setShowEditModal(false);
-  //     setSelectedPayment(null);
-  //   };
+  const handleCloseModal = () => {
+    setShowEditModal(false);
+    setSelectedPayment(null);
+  };
+
+  const handlePaymentUpdated = (updatedPayment) => {
+    setPayments((prevPayments) =>
+      prevPayments.map((payment) =>
+        payment.id === updatedPayment.id ? updatedPayment : payment
+      )
+    );
+  };
+
   const formatDate = (dateString) => {
     if (!dateString) return "N/A";
 
-    // Parse the date string while considering it as UTC
-    const date = new Date(dateString + "Z"); // Append 'Z' to treat it as UTC
+    // Use only the date part, so the timezone can't shift the day
+    const [year, month, day] = dateString.slice(0, 10).split("-");
 
-    // Extract day, month, and year
-    const day = String(date.getUTCDate()).padStart(2, "0"); // Ensure two digits
-    const month = String(date.getUTCMonth() + 1).padStart(2, "0"); // Months are 0-indexed
-    const year = date.getUTCFullYear();
-
-    // Return in the desired numeric format (e.g., MM/DD/YYYY)
+    // DD/MM/YYYY
     return `${day}/${month}/${year}`;
   };
+
   const handleDeletePayment = async () => {
     if (!paymentToDelete) return;
 
@@ -108,9 +107,6 @@ const PaymentsTable = () => {
         }
       );
       setPayments((prev) =>
-        prev.filter((payment) => payment.id !== paymentToDelete.id)
-      );
-      setFilteredPayments((prev) =>
         prev.filter((payment) => payment.id !== paymentToDelete.id)
       );
       setShowDeleteModal(false);
@@ -183,6 +179,7 @@ const PaymentsTable = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-300 flex space-x-2">
                     <button
+                      type="button"
                       onClick={() => handleEditPayment(payment)}
                       className="text-blue-500 hover:text-blue-700"
                       aria-label="Edit payment"
@@ -190,6 +187,7 @@ const PaymentsTable = () => {
                       <Edit size={18} />
                     </button>
                     <button
+                      type="button"
                       onClick={() => {
                         setPaymentToDelete(payment);
                         setShowDeleteModal(true);
@@ -211,27 +209,37 @@ const PaymentsTable = () => {
             )}
           </tbody>
         </table>
-          {totalPages > 1 && (
-            <div className="flex justify-center mt-4 space-x-2">
-              {[...Array(totalPages)].map((_, index) => (
-                <button
-                  key={index}
-                  onClick={() => paginate(index + 1)}
-                  className={`px-3 py-1 text-sm rounded ${
-                    currentPage === index + 1
-                      ? "bg-indigo-500 text-white"
-                      : "bg-gray-700 text-gray-300 hover:bg-gray-600"
-                  }`}
-                >
-                  {index + 1}
-                </button>
-              ))}
-            </div>
-          )}
+
+        {totalPages > 1 && (
+          <div className="flex justify-center mt-4 space-x-2">
+            {[...Array(totalPages)].map((_, index) => (
+              <button
+                key={index}
+                onClick={() => paginate(index + 1)}
+                className={`px-3 py-1 text-sm rounded ${
+                  currentPage === index + 1
+                    ? "bg-indigo-500 text-white"
+                    : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                }`}
+              >
+                {index + 1}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
- 
+
+      {/* Edit modal */}
+      <EditPayment
+        show={showEditModal}
+        payment={selectedPayment}
+        onClose={handleCloseModal}
+        onPaymentUpdated={handlePaymentUpdated}
+      />
+
+      {/* Delete confirmation modal */}
       {showDeleteModal && (
-        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
           <div className="bg-gray-800 p-6 rounded-lg w-96">
             <h3 className="text-xl text-white mb-4">
               {t("DeleteConfirmation")}

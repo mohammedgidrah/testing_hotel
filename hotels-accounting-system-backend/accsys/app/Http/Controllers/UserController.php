@@ -31,17 +31,39 @@ class UserController extends Controller
         return response()->json($user);
     }
 
-    public function update(Request $request, $id)
-    {
-        $user = User::findOrFail($id);
-        $user->update($request->all());
-        return response()->json($user);
+public function update(Request $request, $id)
+{
+    $user = User::findOrFail($id);
+
+    $data = $request->validate([
+        'name' => 'sometimes|required|string|max:255',
+        'email' => 'sometimes|required|email|unique:users,email,' . $user->id,
+        'role' => 'sometimes|required|string',
+        'password' => 'nullable|string|min:8|confirmed',
+    ]);
+
+    if (!empty($data['password'])) {
+        $data['password'] = Hash::make($data['password']);
+    } else {
+        unset($data['password']);
     }
 
-    public function destroy($id)
-    {
-        User::destroy($id);
-        return response()->json(['message' => 'User deleted successfully']);
+    $user->update($data);
+
+    return response()->json($user);
+}
+
+public function destroy(Request $request, $id)
+{
+    $user = User::findOrFail($id);
+
+    if ($request->user()?->id === $user->id) {
+        return response()->json(['message' => 'You cannot delete your own account'], 403);
     }
+
+    $user->delete();
+
+    return response()->json(['message' => 'User deleted successfully']);
+}
 }
 
