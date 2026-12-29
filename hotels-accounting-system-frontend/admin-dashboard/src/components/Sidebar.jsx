@@ -60,14 +60,14 @@ const SIDEBAR_ITEMS = [
     icon: Box, // Box icon
     color: "#60a5fa", // Light Blue
     path: "/orders-items",
-    roles: ["admin", "manager", "accountant"],
+    roles: ["admin", "manager"],
   },
   {
     name: "itemscategory",
     icon: Archive, // Box icon
     color: "#60a5fa", // Light Blue
     path: "/items-category",
-    roles: ["admin", "manager", "accountant"],
+    roles: ["admin", "manager"],
   },
   
   {
@@ -75,7 +75,7 @@ const SIDEBAR_ITEMS = [
     icon: DollarSign,
     color: "red",
     path: "/expenses",
-    roles: ["admin", "manager", "accountant"],
+    roles: ["admin", "manager"],
   },
   {
     name: "financialReports",

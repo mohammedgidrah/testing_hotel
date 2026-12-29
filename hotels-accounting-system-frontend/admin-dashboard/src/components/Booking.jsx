@@ -168,10 +168,7 @@ const BookingModal = ({
   const [checkOutDate, setCheckOutDate] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState("Pending");
   const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [totalAmount, setTotalAmount] = useState(0);
-  const [taxAmount, setTaxAmount] = useState(0);
   const [selectedServices, setSelectedServices] = useState([]);
-  const [servicesAmount, setServicesAmount] = useState(0);
   const [services, setServices] = useState([]);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -222,31 +219,26 @@ const BookingModal = ({
     }
   }, [selectedGuestId, guests]);
 
+  // Calculated on every render, so ticking a service updates the prices right away
+  const nights =
+    checkInDate && checkOutDate && checkOutDate > checkInDate
+      ? Math.ceil((checkOutDate - checkInDate) / (1000 * 3600 * 24))
+      : 0;
+  const roomAmount = (Number(room?.price_per_night) || 0) * nights;
+  // Each service is charged per night (shows one night's price until dates are picked)
+  const serviceDays = nights || 1;
+  const servicesAmount = selectedServices.reduce(
+    (acc, service) => acc + (Number(service.price) || 0) * serviceDays,
+    0
+  );
+  const totalAmount = roomAmount + servicesAmount; // subtotal before tax
+  const taxAmount = totalAmount * TAX_RATE;
+
   useEffect(() => {
     if (checkInDate && checkOutDate) {
-      if (checkInDate >= checkOutDate) {
-        setError(t("CheckOutAfterCheckIn"));
-        return;
-      }
-
-      const diffDays = Math.ceil(
-        (checkOutDate - checkInDate) / (1000 * 3600 * 24)
-      );
-      const baseAmount = (room?.price_per_night || 0) * diffDays;
-      const servicesAmount = selectedServices.reduce(
-        (acc, service) => acc + (Number(service.price) || 0),
-        0
-      );
-
-      const calculatedTotal = baseAmount + servicesAmount;
-      const calculatedTax = calculatedTotal * TAX_RATE;
-
-      setTotalAmount(calculatedTotal);
-      setTaxAmount(calculatedTax);
-      setServicesAmount(servicesAmount);
-      setError("");
+      setError(checkInDate >= checkOutDate ? t("CheckOutAfterCheckIn") : "");
     }
-  }, [checkInDate, checkOutDate, room, selectedServices, t]);
+  }, [checkInDate, checkOutDate, t]);
 
   const handleServiceChange = (service) => {
     setSelectedServices((prev) =>
@@ -264,6 +256,12 @@ const BookingModal = ({
 
     if (!checkInDate || !checkOutDate || !selectedGuestId) {
       setError(t("FillAllFields"));
+      setIsLoading(false);
+      return;
+    }
+
+    if (checkInDate >= checkOutDate) {
+      setError(t("CheckOutAfterCheckIn"));
       setIsLoading(false);
       return;
     }
@@ -328,9 +326,6 @@ const BookingModal = ({
     setGuestPhone("");
     setCheckInDate(null);
     setCheckOutDate(null);
-    setTotalAmount(0);
-    setTaxAmount(0);
-    setServicesAmount(0);
     setPaymentStatus("Pending");
     setPaymentMethod("Cash");
     setSelectedServices([]);
@@ -540,13 +535,13 @@ const BookingModal = ({
                 direction: i18n.language === "ar" ? "ltr" : "ltr",
               }}
             >
-              <div className="d-flex justify-content-between ">
-                <span>{t("Subtotal")}:</span>
-                <span>{totalAmount.toFixed(2)} JOD</span>
-              </div>
               <div className="d-flex justify-content-between">
                 <span>{t("Services")}:</span>
                 <span>{servicesAmount.toFixed(2)} JOD</span>
+              </div>
+              <div className="d-flex justify-content-between ">
+                <span>{t("Subtotal")}:</span>
+                <span>{totalAmount.toFixed(2)} JOD</span>
               </div>
               <div className="d-flex justify-content-between">
                 <span>

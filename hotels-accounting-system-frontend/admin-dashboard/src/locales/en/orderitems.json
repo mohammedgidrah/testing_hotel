@@ -19,5 +19,7 @@
     "delete": "Delete",
     "deletcofermation": "Are you sure you want to delete this item?",
     "Image": "Image",
-    "ChooseImage": "Choose Image"
+    "ChooseImage": "Choose Image",
+    "Available": "Available",
+    "Unavailable":"Unavailable"
 }
