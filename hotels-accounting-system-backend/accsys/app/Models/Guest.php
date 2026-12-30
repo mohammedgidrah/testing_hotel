@@ -14,7 +14,7 @@ class Guest extends Model
         'last_name',
         'phone_number',
         'email',
-        'address',
+        
     ];
 
     public function bookings()

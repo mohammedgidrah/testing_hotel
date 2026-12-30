@@ -20,8 +20,7 @@ function Guests() {
     last_name: "",
     email: "",
     phone_number: "",
-    address: "",
-  });
+   });
   const [showForm, setShowForm] = useState(false);
 
   useEffect(() => {
@@ -47,7 +46,7 @@ function Guests() {
     const filtered = guests.filter((guest) => {
       const searchIn =
         filterBy === "all"
-          ? `${guest.first_name} ${guest.last_name} ${guest.email} ${guest.phone_number} ${guest.address}`
+          ? `${guest.first_name} ${guest.last_name} ${guest.email} ${guest.phone_number} `
           : guest[filterBy];
       return searchIn.toLowerCase().includes(searchTerm.toLowerCase());
     });
@@ -87,8 +86,7 @@ function Guests() {
           last_name: "",
           email: "",
           phone_number: "",
-          address: "",
-        }); // Reset form state
+         }); // Reset form state
         setShowForm(false);
       } catch (error) {
         console.error(error);
@@ -112,8 +110,7 @@ function Guests() {
           last_name: "",
           email: "",
           phone_number: "",
-          address: "",
-        });
+         });
         setShowForm(false);
       } catch (error) {
         console.error(error);
@@ -143,8 +140,7 @@ function Guests() {
       last_name: guest.last_name,
       email: guest.email,
       phone_number: guest.phone_number,
-      address: guest.address,
-    });
+     });
     setShowForm(true); // Show the form for editing
   };
 
@@ -175,8 +171,7 @@ function Guests() {
             <option value="last_name">{t("LastName")}</option>
             <option value="email">{t("Email")}</option>
             <option value="phone_number">{t("PhoneNumber")}</option>
-            <option value="address">{t("Address")}</option>
-          </select>
+           </select>
 
           <button
             style={i18n.language === "en" ? { marginLeft: "auto" } : {marginRight: "auto"}}
@@ -236,18 +231,7 @@ function Guests() {
                   className="bg-gray-700 text-white p-2 mb-2 w-full rounded-lg"
                 />
               </div>
-              <div className="mb-4">
-                <label className="block text-gray-300 mb-2">
-                  {t("Address")}
-                </label>
-                <input
-                  type="text"
-                  name="address"
-                  value={newGuest.address}
-                  onChange={handleInputChange}
-                  className="bg-gray-700 text-white p-2 mb-2 w-full rounded-lg"
-                />
-              </div>
+          
               <button
                 type="submit"
                 className="w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 rounded-lg mt-4 transition duration-200"

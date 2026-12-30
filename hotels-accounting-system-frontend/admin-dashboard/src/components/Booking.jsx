@@ -12,14 +12,13 @@ const AddGuestModal = ({ show, onClose, onAddGuest, initialName }) => {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
-  const [address, setAddress] = useState("");
 
   const resetForm = () => {
     setFirstName("");
     setLastName("");
     setEmail("");
     setPhone("");
-    setAddress("");
+    
     setError("");
   };
 
@@ -47,7 +46,6 @@ const AddGuestModal = ({ show, onClose, onAddGuest, initialName }) => {
           last_name: lastName,
           email: email,
           phone_number: phone,
-          address: address,
         },
         {
           headers: {
@@ -118,15 +116,7 @@ const AddGuestModal = ({ show, onClose, onAddGuest, initialName }) => {
             />
           </Form.Group>
 
-          <Form.Group className="mb-3">
-            <Form.Label>{t("address")}</Form.Label>
-            <Form.Control
-              type="text"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              className="w-full bg-gray-700 text-white rounded p-2 border-none focus:ring-0 focus:bg-gray-700   "
-            />
-          </Form.Group>
+        
 
           {/* Other form fields remain the same */}
 

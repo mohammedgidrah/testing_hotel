@@ -390,7 +390,6 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
                   isInvalid={!!errors.payment_method}
                   className="w-full bg-gray-700 text-white rounded   border-none focus:ring-0 focus:bg-gray-700  "
                 >
-                  <option value="">{t("slectpaymentmethod")}</option>
                   <option value="cash">{t("Cash")}</option>
                   <option value="credit_card">{t("CreditCard")}</option>
                 </Form.Select>
