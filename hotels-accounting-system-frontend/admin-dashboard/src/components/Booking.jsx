@@ -154,6 +154,7 @@ const BookingModal = ({
   handleBooking,
   fetchRooms,
   fetchGuests,
+  booking, // pass a saved booking to edit it; leave empty to create a new one
 }) => {
   const { t, i18n } = useTranslation("reception");
 
@@ -219,12 +220,47 @@ const BookingModal = ({
     }
   }, [selectedGuestId, guests]);
 
-  // Calculated on every render, so ticking a service updates the prices right away
+  // Edit mode: fill the form with the saved booking
+  useEffect(() => {
+    if (!show || !booking) return;
+
+    // Read "YYYY-MM-DD" as a local date
+    const parseDate = (value) => {
+      if (!value) return null;
+      const [year, month, day] = value.slice(0, 10).split("-").map(Number);
+      return new Date(year, month - 1, day);
+    };
+    const guest =
+      booking.guest || guests.find((g) => g.id === booking.guest_id);
+
+    setSelectedGuestId(booking.guest_id);
+    setSelectedGuestName(
+      guest ? `${guest.first_name} ${guest.last_name}` : ""
+    );
+    setCheckInDate(parseDate(booking.check_in_date));
+    setCheckOutDate(parseDate(booking.check_out_date));
+    setSelectedServices(booking.services || []);
+    setPaymentStatus(
+      booking.payment_status?.toLowerCase() === "paid" ? "paid" : "Pending"
+    );
+
+    // Clear the form on close, so the next new booking starts empty
+    return () => resetForm();
+  }, [show, booking?.id]);
+
+  // Calculated on every render, so changing dates or services updates the total right away
+  // Count calendar days, ignoring the time of day
+  const toDayNumber = (date) => {
+    const d = new Date(date);
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+  };
   const nights =
-    checkInDate && checkOutDate && checkOutDate > checkInDate
-      ? Math.ceil((checkOutDate - checkInDate) / (1000 * 3600 * 24))
+    checkInDate && checkOutDate
+      ? Math.max(toDayNumber(checkOutDate) - toDayNumber(checkInDate), 0)
       : 0;
-  const roomAmount = (Number(room?.price_per_night) || 0) * nights;
+  // Uses price_per_night, or price if your room object calls it that
+  const nightlyPrice = Number(room?.price_per_night ?? room?.price) || 0;
+  const roomAmount = nightlyPrice * nights;
   // Each service is charged per night (shows one night's price until dates are picked)
   const serviceDays = nights || 1;
   const servicesAmount = selectedServices.reduce(
@@ -236,9 +272,19 @@ const BookingModal = ({
 
   useEffect(() => {
     if (checkInDate && checkOutDate) {
-      setError(checkInDate >= checkOutDate ? t("CheckOutAfterCheckIn") : "");
+      setError(nights === 0 ? t("CheckOutAfterCheckIn") : "");
     }
-  }, [checkInDate, checkOutDate, t]);
+  }, [checkInDate, checkOutDate, nights, t]);
+
+  // Refuse any date before today, even if the calendar lets the user click it
+  const pickDate = (setDate) => (date) => {
+    if (date && toDayNumber(date) < toDayNumber(new Date())) {
+      setError(t("PastDateNotAllowed", "You can't choose a date before today"));
+      return;
+    }
+    setError("");
+    setDate(date);
+  };
 
   const handleServiceChange = (service) => {
     setSelectedServices((prev) =>
@@ -248,7 +294,14 @@ const BookingModal = ({
     );
   };
 
-  const formatDate = (date) => date?.toISOString().split("T")[0];
+  // Keep the local date (toISOString() can move it back one day in Jordan)
+  const formatDate = (date) => {
+    if (!date) return undefined;
+    const d = new Date(date);
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${d.getFullYear()}-${month}-${day}`;
+  };
 
   const handleBookingClick = async () => {
     setIsLoading(true);
@@ -260,7 +313,7 @@ const BookingModal = ({
       return;
     }
 
-    if (checkInDate >= checkOutDate) {
+    if (nights === 0) {
       setError(t("CheckOutAfterCheckIn"));
       setIsLoading(false);
       return;
@@ -279,8 +332,11 @@ const BookingModal = ({
         services: selectedServices.map((service) => service.id), // Send service IDs
       };
 
-      const response = await axios.post(
-        "http://localhost:8000/api/bookings",
+      // Update the saved booking, or create a new one
+      const response = await axios[booking ? "put" : "post"](
+        booking
+          ? `http://localhost:8000/api/bookings/${booking.id}`
+          : "http://localhost:8000/api/bookings",
         bookingDetails,
         {
           headers: {
@@ -289,11 +345,15 @@ const BookingModal = ({
         }
       );
 
-      if (paymentStatus === "paid") {
+      // Don't record a second payment for a booking that was already paid
+      if (
+        paymentStatus === "paid" &&
+        booking?.payment_status?.toLowerCase() !== "paid"
+      ) {
         await axios.post(
           "http://localhost:8000/api/payments",
           {
-            booking_id: response.data.booking.id,
+            booking_id: booking?.id ?? response.data.booking.id,
             payment_method: paymentMethod.toLowerCase(),
             amount_paid: totalAmount + taxAmount,
             payment_date: formatDate(new Date()),
@@ -356,7 +416,8 @@ const BookingModal = ({
           className="bg-gray-800 text-xl font-bold text-white border-none custom-close"
         >
           <Modal.Title>
-            {t("BookRoom")}: {room?.room_number} ({t(room?.type)})
+            {booking ? t("EditBooking", "Edit booking") : t("BookRoom")}:{" "}
+            {room?.room_number} ({t(room?.type)})
           </Modal.Title>
         </Modal.Header>
 
@@ -410,7 +471,7 @@ const BookingModal = ({
                   <BookingCalendar
                     roomId={room?.id}
                     selectedDate={checkInDate}
-                    setSelectedDate={setCheckInDate}
+                    setSelectedDate={pickDate(setCheckInDate)}
                     minDate={new Date()}
                   />
                 </Form.Group>
@@ -421,7 +482,7 @@ const BookingModal = ({
                   <BookingCalendar
                     roomId={room?.id}
                     selectedDate={checkOutDate}
-                    setSelectedDate={setCheckOutDate}
+                    setSelectedDate={pickDate(setCheckOutDate)}
                     minDate={checkInDate || new Date()}
                   />
                 </Form.Group>
@@ -536,6 +597,12 @@ const BookingModal = ({
               }}
             >
               <div className="d-flex justify-content-between">
+                <span>
+                  {t("Room")} ({nights} x {nightlyPrice.toFixed(2)}):
+                </span>
+                <span>{roomAmount.toFixed(2)} JOD</span>
+              </div>
+              <div className="d-flex justify-content-between">
                 <span>{t("Services")}:</span>
                 <span>{servicesAmount.toFixed(2)} JOD</span>
               </div>
@@ -568,7 +635,7 @@ const BookingModal = ({
               {isLoading ? (
                 <Spinner animation="border" size="sm" />
               ) : (
-                t("BookNow")
+                booking ? t("SaveChanges", "Save changes") : t("BookNow")
               )}
             </Button>
           </Form>

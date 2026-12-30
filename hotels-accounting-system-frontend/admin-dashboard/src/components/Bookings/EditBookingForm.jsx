@@ -4,6 +4,22 @@ import axios from "axios";
 import { useTranslation } from "react-i18next";
 import BookingCalendar from "../BookingCalendar";
 
+const TAX_RATE = 0.1;
+
+// "YYYY-MM-DD" -> local date
+const parseDate = (value) => {
+  if (!value) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+};
+
+// local date -> "YYYY-MM-DD" (toISOString() can move it back one day in Jordan)
+const formatDate = (date) => {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+};
+
 function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
   const { t, i18n } = useTranslation("bookings");
   const [formData, setFormData] = useState({
@@ -16,8 +32,8 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
   });
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [totalAmount, setTotalAmount] = useState(0);
-  const [taxAmount, setTaxAmount] = useState(0);
+  const [services, setServices] = useState([]);
+  const [selectedServiceIds, setSelectedServiceIds] = useState([]);
   const [payments, setPayments] = useState([]);
 
   // Fetch payments on component mount
@@ -32,9 +48,27 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
     }
   };
 
+  const fetchServices = async () => {
+    try {
+      const response = await axios.get("http://127.0.0.1:8000/api/services", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      setServices(response.data);
+    } catch (err) {
+      console.error("Error fetching services:", err);
+    }
+  };
+
   useEffect(() => {
     fetchPayments();
+    fetchServices();
   }, []);
+
+  // Tick the services already on this booking
+  useEffect(() => {
+    setSelectedServiceIds((booking?.services || []).map((s) => s.id));
+    setErrors({});
+  }, [booking, show]);
 
   // Initialize form data when booking prop changes
   useEffect(() => {
@@ -49,14 +83,51 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
         check_out_date: booking.check_out_date
           ? booking.check_out_date.split("T")[0]
           : "",
-        payment_status: booking.payment_status || "",
+        payment_status: booking.payment_status?.toLowerCase() || "",
         payment_method: payment?.payment_method || "", // Set payment method from payments data
       });
-
-      setTotalAmount(parseFloat(booking.total_amount) || 0);
-      setTaxAmount(parseFloat(booking.tax_amount) || 0);
     }
   }, [booking, payments]);
+
+  // Recalculated on every render, so the total follows the room, dates and services
+  const room =
+    rooms.find((r) => String(r.id) === String(formData.room_id)) ||
+    booking?.room;
+  const checkIn = parseDate(formData.check_in_date);
+  const checkOut = parseDate(formData.check_out_date);
+  const nights =
+    checkIn && checkOut
+      ? Math.max(Math.round((checkOut - checkIn) / 86400000), 0)
+      : 0;
+  const roomAmount = (Number(room?.price_per_night) || 0) * nights;
+  // Each service is charged per night, the same as when booking
+  const servicesAmount = services
+    .filter((s) => selectedServiceIds.includes(s.id))
+    .reduce((sum, s) => sum + (Number(s.price) || 0) * nights, 0);
+  const subtotal = roomAmount + servicesAmount;
+  const taxAmount = subtotal * TAX_RATE;
+  const totalAmount = Number((subtotal + taxAmount).toFixed(2));
+
+  const toggleService = (id) => {
+    setSelectedServiceIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  // Refuse days before today
+  const pickDate = (field) => (date) => {
+    if (!date) return;
+    const value = formatDate(date);
+    if (value < formatDate(new Date())) {
+      setErrors((prev) => ({
+        ...prev,
+        [field]: t("PastDateNotAllowed", "You can't choose a date before today"),
+      }));
+      return;
+    }
+    setErrors((prev) => ({ ...prev, [field]: null }));
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -65,10 +136,6 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
     if (errors[name]) {
       setErrors({ ...errors, [name]: null });
     }
-  };
-
-  const formatDate = (date) => {
-    return date.toISOString().split("T")[0];
   };
 
   const validateForm = () => {
@@ -107,22 +174,23 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
       // 1. Update booking details
       const bookingResponse = await axios.put(
         `http://127.0.0.1:8000/api/bookings/${booking.id}`,
-        formData,
+        {
+          ...formData,
+          services: selectedServiceIds,
+          total_amount: totalAmount,
+        },
         { headers }
       );
 
       // 2. Handle payment updates
       let paymentData = null;
       const { payment_status, payment_method } = formData;
-      const amount = Number(
-        (parseFloat(totalAmount) + parseFloat(taxAmount)).toFixed(2)
-      );
 
       if (payment_status === "paid") {
         const paymentPayload = {
           payment_method: payment_method.toLowerCase(),
-          amount_paid: amount,
-          payment_date: new Date().toISOString().split("T")[0],
+          amount_paid: totalAmount,
+          payment_date: formatDate(new Date()),
         };
 
         // Find payment for this booking
@@ -232,17 +300,8 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
                 <Form.Label className="fw-bold">{t("CheckInDate")}</Form.Label>
                 <BookingCalendar
                   roomId={formData.room_id}
-                  selectedDate={
-                    formData.check_in_date
-                      ? new Date(formData.check_in_date)
-                      : null
-                  }
-                  setSelectedDate={(date) =>
-                    setFormData({
-                      ...formData,
-                      check_in_date: formatDate(date),
-                    })
-                  }
+                  selectedDate={checkIn}
+                  setSelectedDate={pickDate("check_in_date")}
                   minDate={new Date()}
                 />
                 {errors.check_in_date && (
@@ -254,21 +313,10 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
                 <Form.Label className="fw-bold">{t("CheckOutDate")}</Form.Label>
                 <BookingCalendar
                   roomId={formData.room_id}
-                  selectedDate={
-                    formData.check_out_date
-                      ? new Date(formData.check_out_date)
-                      : null
-                  }
-                  setSelectedDate={(date) =>
-                    setFormData({
-                      ...formData,
-                      check_out_date: formatDate(date),
-                    })
-                  }
+                  selectedDate={checkOut}
+                  setSelectedDate={pickDate("check_out_date")}
                   minDate={
-                    formData.check_in_date
-                      ? new Date(formData.check_in_date)
-                      : new Date()
+                    checkIn && checkIn > new Date() ? checkIn : new Date()
                   }
                 />
                 {errors.check_out_date && (
@@ -278,6 +326,31 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
                 )}
               </div>
             </div>
+          </Form.Group>
+
+          <Form.Group className="mb-3">
+            <Form.Label>
+              {t("AdditionalServices", "Additional services")}
+            </Form.Label>
+            <div className="row g-2">
+              {services.map((service) => (
+                <div className="col-md-3 border p-2" key={service.id}>
+                  <Form.Check
+                    type="checkbox"
+                    id={`edit-service-${service.id}`}
+                    label={`${service.name} (${service.price} JOD)`}
+                    checked={selectedServiceIds.includes(service.id)}
+                    onChange={() => toggleService(service.id)}
+                  />
+                </div>
+              ))}
+            </div>
+            {booking && !Array.isArray(booking.services) && (
+              <div className="alert alert-warning mt-2">
+                This booking was loaded without its services. Tick them again
+                before saving.
+              </div>
+            )}
           </Form.Group>
 
           <Form.Group className="mb-3">
@@ -333,6 +406,34 @@ function EditBookingForm({ booking, show, onHide, onUpdate, rooms }) {
               </div>
             </Form.Group>
           )}
+
+          <div
+            className="alert alert-primary text-white border-none"
+            style={{ backgroundColor: "rgba(0, 123, 255, 0.25)" }}
+          >
+            <div className="d-flex justify-content-between">
+              <span>
+                {t("room")} ({nights} x{" "}
+                {(Number(room?.price_per_night) || 0).toFixed(2)}):
+              </span>
+              <span>{roomAmount.toFixed(2)} JOD</span>
+            </div>
+            <div className="d-flex justify-content-between">
+              <span>{t("Services", "Services")}:</span>
+              <span>{servicesAmount.toFixed(2)} JOD</span>
+            </div>
+            <div className="d-flex justify-content-between">
+              <span>
+                {t("Tax", "Tax")} ({TAX_RATE * 100}%):
+              </span>
+              <span>{taxAmount.toFixed(2)} JOD</span>
+            </div>
+            <hr />
+            <div className="d-flex justify-content-between fw-bold">
+              <span>{t("TotalAmount", "Total Amount")}:</span>
+              <span>{totalAmount.toFixed(2)} JOD</span>
+            </div>
+          </div>
         </Modal.Body>
         <Modal.Footer className="  bg-gray-800 text-white  p-2 pr-10  border-none  ">
           <Button variant="secondary" onClick={onHide} disabled={isSubmitting}>

@@ -17,7 +17,7 @@ class BookingController extends Controller
 
     public function index()
     {
-        $bookings = Booking::with('guest', 'room')->get();
+        $bookings = Booking::with('guest', 'room', 'services')->get();
         return response()->json($bookings);
     }
 
@@ -107,18 +107,52 @@ class BookingController extends Controller
     
     public function update(Request $request, $id)
     {
-        // Validate request data
-        $validator = Validator::make($request->all(), [
-            'room_id'        => 'required|exists:rooms,id', // Ensure room_id is provided
-            'booking_id'     => 'required|exists:bookings,id',
-            'payment_status' => 'required|in:Pending,paid',
+        $booking = Booking::findOrFail($id);
+
+        // validate() stops here with a 422 response if something is wrong
+        $data = $request->validate([
+            'guest_id'       => 'sometimes|exists:guests,id',
+            'room_id'        => 'required|exists:rooms,id',
             'check_in_date'  => 'required|date',
             'check_out_date' => 'required|date|after:check_in_date',
+            'payment_status' => 'required|in:Pending,pending,paid',
+            'services'       => 'sometimes|array',
+            'services.*'     => 'exists:services,id',
         ]);
 
-        $booking = Booking::findOrFail($id);
-        $booking->update($request->all());
-        return response()->json($booking);
+        // Store the same spelling that store() uses
+        if ($data['payment_status'] === 'pending') {
+            $data['payment_status'] = 'Pending';
+        }
+
+        DB::transaction(function () use ($request, $booking, $data) {
+            // Prices already saved on this booking stay as they were
+            $oldPrices = DB::table('booking_service')
+                ->where('booking_id', $booking->id)
+                ->pluck('price', 'service_id');
+
+            if ($request->has('services')) {
+                $servicesWithPrices = [];
+                foreach ($data['services'] ?? [] as $serviceId) {
+                    $price = $oldPrices[$serviceId] ?? Service::findOrFail($serviceId)->price;
+                    $servicesWithPrices[$serviceId] = ['price' => $price];
+                }
+                // sync() adds the new services and removes the unticked ones
+                $booking->services()->sync($servicesWithPrices);
+            }
+
+            // Work out the total here: (room + services) x nights + 10% tax
+            $nights = (strtotime(substr($data['check_out_date'], 0, 10) . ' UTC')
+                - strtotime(substr($data['check_in_date'], 0, 10) . ' UTC')) / 86400;
+            $nightly = Room::findOrFail($data['room_id'])->price_per_night
+                + DB::table('booking_service')->where('booking_id', $booking->id)->sum('price');
+
+            unset($data['services']);
+            $data['total_amount'] = round($nights * $nightly * 1.1, 2);
+            $booking->update($data);
+        });
+
+        return response()->json($booking->fresh(['guest', 'room', 'services']));
     }
 
     public function destroy($id)
